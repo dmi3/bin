@@ -16,7 +16,6 @@
 #  * Put some nice pictures in ~/wallpapers/
 #  * Call this script by cron, on login or unlock
 #  * If you want fixed background color - put one in ~/wallpapers/bg_color
-#  * You may want to change `--set-centered` to `--set-auto` depending on how picture should be scaled.
 
 
 export DISPLAY=":0"
@@ -33,8 +32,17 @@ WALL=$DIRECTORY/$(ls ~/wallpapers/ | shuf -n1)
 if [ -f "$DIRECTORY/bg_color" ]; then
     COLOR=$(<"$DIRECTORY/bg_color")
 else
-    COLOR=$(convert $WALL -scale 1x1\! -format '%[pixel:u]' info:- | awk -F'[(),]' '{printf "#%02X%02X%02X\n", $2, $3, $4}')
+    COLOR=$(convert "$WALL[0]" -resize 100x100 -colors 8 -format %c histogram:info:- | sort -rn | grep -om1 '#[0-9A-F]\{6\}')
 fi
 
-nitrogen --save --set-color="$COLOR" --set-centered $WALL
+read W H < <(identify -format '%w %h' "$WALL[0]")
+read SW SH < <(xdpyinfo | grep -oP 'dimensions:\s+\K\d+x\d+' | tr x ' ')
+MODE=--set-centered
+[ $W -gt $SW -o $H -gt $SH ] && MODE=--set-zoom
+
+echo "$WALL $W $H $MODE"
+
+nitrogen --save --set-color="$COLOR" $MODE $WALL
+
+
 

@@ -32,7 +32,7 @@ WALL=$DIRECTORY/$(ls ~/wallpapers/ | shuf -n1)
 if [ -f "$DIRECTORY/bg_color" ]; then
     COLOR=$(<"$DIRECTORY/bg_color")
 else
-    COLOR=$(convert "$WALL[0]" -resize 100x100 -colors 8 -format %c histogram:info:- | sort -rn | grep -om1 '#[0-9A-F]\{6\}')
+    COLOR=$(convert "$WALL[0]" -resize 100x100\! \( -clone 0 -crop 100x3+0+0 \) \( -clone 0 -crop 100x3+0+97 \) \( -clone 0 -crop 3x100+0+0 -rotate 90 \) \( -clone 0 -crop 3x100+97+0 -rotate 90 \) -delete 0 +repage -append -colors 8 -format %c histogram:info:- | sort -rn | grep -om1 '#[0-9A-F]\{6\}')
 fi
 
 read W H < <(identify -format '%w %h' "$WALL[0]")

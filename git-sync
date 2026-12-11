@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 #  Decription
 #  ----------
@@ -17,41 +17,74 @@
 #      git-sync # current dir
 #      git-sync # if you want sync all files
 #      git-sync -u # if you want only sync files explicitly added via `git add filename`
+#      git-sync -n # skip pre-commit hook
 
-if [ "$BASH_ARGV" != "" ] && [ -d $BASH_ARGV ]; then # if last argument is dir
-  echo "Running in dir $BASH_ARGV."
-  cd $BASH_ARGV
+set -o pipefail
+RED=$'\e[1;31m✖ '; GREEN=$'\e[1;32m✔ '; RESET=$'\e[0m'
+die() { echo "${RED}$*${RESET}" >&2; exit 1; }
+
+# Arguments parsing
+add_arg="-A"
+commit_args=()
+dir=""
+for arg in "$@"; do
+  case "$arg" in
+    -u) add_arg="-u"; echo "Ignoring new files." ;;
+    -n|--no-verify) commit_args+=(--no-verify); echo "${RED}Skipping pre-commit hook!${RESET}" ;;
+    -*) die "Unknown option: $arg" ;;
+    *)  dir="$arg" ;;
+  esac
+done
+
+# cd
+if [[ -n $dir ]]; then
+  cd "$dir" || die "Cannot cd to $dir"
+  echo "Running in dir $dir."
 fi
 
-git pull
+git rev-parse --is-inside-work-tree &>/dev/null || die "Not a git repository: $PWD"
 
-if [[ $1 == "-u" ]]; then # if first argument is -u
-  echo "Ignoring new files."
-  add_arg="-u"
-else
-  add_arg="-A"
-fi
+# Sync first
+git pull --no-edit || die "Initial pull failed (network or local conflicts?)."
+
+# Stage
 git add $add_arg
 
-CHANGED=$(git diff --name-status HEAD)
-if [[ -z $CHANGED ]]; then
-    echo -e "No changes to commit.\nEverything in sync."
-    exit 0
-fi    
-echo -e "Files in changelist:\n$CHANGED\nCancel and run 'git difftool HEAD'/'git diff HEAD' to review changes."
-
-read -p "Commit message (or Ctrl+C to cancel): " commit_message
-test -n "$commit_message" || commit_message="bump" #default value if empty
-git commit -a -m "$commit_message"
-
-if ! git pull --no-edit; then
-  echo "Conflicts detected. Launching mergetool..."
-  git mergetool || exit 1
-  git commit -a -m "merging"
+if git diff --cached --quiet; then
+  echo -e "No changes to commit.\n${GREEN}Everything in sync.${RESET}"
+  git push -q 2>/dev/null   # Push any leftover unpushed commits
+  exit 0
 fi
 
-git push origin master
+# Unstage if user hits Ctrl+C at the prompt
+trap 'echo; git reset -q; die "Cancelled - changes unstaged."' INT
 
-exit 0    
+echo "Files in changelist:"
+git diff --cached --name-status
+echo "Cancel and run 'git diff --cached' to review changes."
 
+read -r -p "Commit message (or Ctrl+C to cancel): " commit_message
+trap - INT
+[[ -n $commit_message ]] || commit_message="bump"
 
+# Commit
+if ! git commit "${commit_args[@]}" -m "$commit_message"; then
+  git reset -q
+  die "COMMIT REJECTED - nothing was pushed. Fix the files above and rerun."
+fi
+
+# Pull & resolve
+if ! git pull --no-edit; then
+  if [[ -n $(git diff --name-only --diff-filter=U) ]]; then
+    echo "Conflicts detected. Launching mergetool..."
+    git mergetool || die "Mergetool aborted - nothing was pushed. Run 'git merge --abort' to undo."
+    [[ -z $(git diff --name-only --diff-filter=U) ]] || die "Unresolved conflicts remain."
+    git commit --no-edit || die "Merge commit failed - nothing was pushed."
+  else
+    die "Pull failed (not a conflict) - check network/SSH. Your commit is safe locally."
+  fi
+fi
+
+# Push
+git push || die "PUSH FAILED - commit is saved locally; rerun to retry."
+echo "${GREEN}Done.${RESET}"

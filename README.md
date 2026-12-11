@@ -637,6 +637,7 @@ Usage
     git-sync # current dir
     git-sync # if you want sync all files
     git-sync -u # if you want only sync files explicitly added via `git add filename`
+    git-sync -n # skip pre-commit hook
 <hr/>
 
 # [generate-readme.fish](https://github.com/dmi3/bin/blob/master/generate-readme.fish)

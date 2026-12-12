@@ -31,6 +31,8 @@ curl -s "https://api.github.com/users/$GITHUB_ID/repos" | jq -r "sort_by(.starga
 echo -ne "\n 📈 Blog "
 BLOG_STATS=$(curl -s -H "X-Parse-Application-Id: $PARSE_APP_ID" -H "X-Parse-Master-Key: $PARSE_MASTER_KEY" -G --data-urlencode 'order=-createdAt' --data-urlencode 'limit=500' https://parseapi.back4app.com/classes/Visitor) 
 
+echo "$BLOG_STATS" | jq -e '.results | type == "array"' > /dev/null 2>&1 || { echo "STATS ERROR. BAD PARSE_MASTER_KEY?"; exit 1; }
+
 # Visitors diagramm
 echo "$BLOG_STATS" | jq -r ".results | group_by(.createdAt[0:10])[] | [group_by(.token)[]] | length " | spark
 # Visitors over last 5 days

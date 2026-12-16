@@ -79,7 +79,12 @@ try:
 
         item = data['item']
 
-        img = item.get('cover')
+        img = None
+        for m in item.get('media', []):
+            if m.get('type') == 'image':
+                img = m.get('link')
+                break
+
         title = item.get('title')
         description = item.get('excerpt')[:400]
 
@@ -95,23 +100,28 @@ if (p.image):
         if not u.startswith("http"):
             u = urljoin(url, p.image)
         r = requests.get(u, allow_redirects=True, headers = headers, timeout=timeout)
-        a = urlparse(url)
-        i = urlparse(u)
-        filename = "_".join([datetime.now().strftime("%Y_%m_%d"), a.netloc, os.path.basename(i.path)])
-        filename = re.sub(r"[^A-Za-z0-9._-]+", "", filename)
-        filename, ext = os.path.splitext(filename.lstrip("/"))
-        if ext == "":
-            ext = ".png"
 
-        path = os.path.join(d, filename + ext)
-        pcnt = 1
+        if not r.ok or not r.headers.get("Content-Type", "").startswith("image/"):
+            image = " Received not an image: " + u
 
-        while os.path.exists(path):
-            path = os.path.join(d, "%s_%s%s" % (filename, pcnt, ext))
-            pcnt += 1
+        else:
+            a = urlparse(url)
+            i = urlparse(u)
+            filename = "_".join([datetime.now().strftime("%Y_%m_%d"), a.netloc, os.path.basename(i.path)])
+            filename = re.sub(r"[^A-Za-z0-9._-]+", "", filename)
+            filename, ext = os.path.splitext(filename.lstrip("/"))
+            if ext.lower() not in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".bmp", ".ico"}:
+                ext = ".png"
 
-        open(path, 'wb').write(r.content)
-        image = "\n![](%s)" % path
+            path = os.path.join(d, filename + ext)
+            pcnt = 1
+
+            while os.path.exists(path):
+                path = os.path.join(d, "%s_%s%s" % (filename, pcnt, ext))
+                pcnt += 1
+
+            open(path, 'wb').write(r.content)
+            image = "\n![](%s)" % path
     except requests.exceptions.RequestException:
         image = " Unable to fetch image: " + u
     except:
